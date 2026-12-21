@@ -1,4 +1,4 @@
 :HL["/_next/static/chunks/31w-1y9hjrjcp.css","style"]
 :HL["https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Inter:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"VSCUO5ByW9i9goeHR9F5M","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"7miwHSwihBwI-jz6-3R_K","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
