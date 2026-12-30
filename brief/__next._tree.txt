@@ -6,4 +6,4 @@
 :HL["/fonts/w/sora.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"brief","h":96,"c":"$Q2"}]]
-0:{"b":"PsXdwWt5Zr0Prjk6u7Flp","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"UiX_wYL-55LnILAR52CtW","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
