@@ -331,7 +331,7 @@ function screenBuilder(tid,draft){
   function setType(ty){B.type=ty;const x=(B.secs||[]).find(y=>y.scope);if(!x)return;const keep=x.items.filter(i=>i.own||i.from);
     x.items=keep.concat((SCOPE[ty]||SCOPE.Other).map(p=>({t:p.replace(/^~/,""),on:p[0]!=="~"&&!keep.some(k=>k.from)})))}
   function sync(){if(B.custom||!B.secs)return;const no=String(B.vars.project_no||"").trim();
-    let std=false;B.md=tpl.intro.map(x=>no?x:x.replace(" ({{project_no}})","")).join("\n")+"\n"+B.secs.map(x=>{const on=x.items.filter(i=>i.on);if(!on.length)return "";const first=x.std&&!std;if(first)std=true;return(first?"## Standard terms\n":"")+"# "+x.h+"\n"+on.map(i=>"- "+i.t).join("\n")}).filter(Boolean).join("\n")+(tpl.v2?"\n"+READ_H+"\n"+READ_P:"")}
+    let std=false;B.md=tpl.intro.map(x=>no?x:x.replace(" ({{project_no}})","")).join("\n")+"\n"+B.secs.map(x=>{const on=x.items.filter(i=>i.on&&i.t.trim());if(!on.length)return "";const first=x.std&&!std;if(first)std=true;return(first?"## Standard terms\n":"")+"# "+x.h+"\n"+on.map(i=>i.p?i.t:"- "+i.t).join("\n")}).filter(Boolean).join("\n")+(tpl.v2?"\n"+READ_H+"\n"+READ_P:"")}
   /* ---------- auto fill: only into empty, default or earlier auto-filled fields ---------- */
   function put(o,k,v,tag,def){def=def||"";if(!o[k]||o[k]===def||o[k]===B.auto[tag]){o[k]=v||def;B.auto[tag]=o[k]}}
   function syncHandler(){const h=B.meta.handler,r=B.roles.find(x=>x.id==="haritt");if(!r||!h.name)return;["name","email","phone"].forEach(k=>put(r,k,h[k],"h_"+k))}
@@ -410,7 +410,8 @@ function screenBuilder(tid,draft){
   const secsHtml=()=>B.custom?(B.secs?'<div class="card"><p class="hint" style="margin:0 0 10px">You edited the text by hand, so the tick list is off.</p><button class="btn ghost sm" id="rst">Use the tick list again</button></div>':''):B.secs.map(secHtml).join("")+'<div class="acts" style="margin:0 0 14px"><button type="button" class="btn ghost sm" id="addsec">+ Add a heading</button></div>';
   const textHtml=()=>'<div class="card"><div class="toolbar"><div><h2 style="margin:0">Full text</h2><p class="hint" style="margin:2px 0 0">'+(editText?'Changes here replace the tick list.':'Made from the points above.')+'</p></div><button class="btn ghost sm" id="et">'+(editText?'Hide editor':'Edit text')+'</button></div>'+
     (editText?'<div class="note" style="margin-top:12px"><b>#</b> numbered heading &nbsp; <b>##</b> heading without number &nbsp; <b>-</b> numbered point &nbsp; plain line = paragraph &nbsp; <b>**bold**</b></div><textarea id="md" class="mono" spellcheck="false">'+esc(B.md)+'</textarea><label>Insert a detail</label><div class="chips" id="ch">'+chipsHtml()+'</div>':'')+'</div>';
-  const s3=()=>{sync();return '<div id="vs">'+varsHtml()+'</div>'+secsHtml()+textHtml()};
+  const canEd=()=>!!(window.HDEditor&&window.HDV2&&tpl.v2&&B.secs&&!B.custom);
+  const s3=()=>{sync();return (canEd()?'<div class="card"><div class="toolbar"><div><h2 style="margin:0">Full page editor</h2><div class="sub">See the whole agreement and type on the page.</div></div><button type="button" class="btn" id="fed">Open editor</button></div></div>':'')+'<div id="vs">'+varsHtml()+'</div>'+secsHtml()+textHtml()};
   const chipsHtml=()=>tokens().map(t=>'<button type="button" class="chip" data-tok="'+t[0]+'">'+esc(t[1])+'</button>').join("");
   const s4=()=>{const rows=B.roles.map((r,i)=>'<div class="party" style="padding:10px 0"><div><div class="nm">'+(i+1)+'. '+esc(r.name)+'</div><div class="sub">'+esc(lbl(r,i))+'</div></div><div class="sub" style="text-align:right">'+esc(r.email)+'<br>'+(B.order&&i>0?'Emailed after '+esc(B.roles[i-1].name)+' signs':'Emailed a personal signing link now')+'</div></div>').join("");
     const h=B.meta.handler,copy=["developers@haritt.com"].concat(h.email?[h.email]:[]).concat(ME&&ME.email&&EMAIL.test(ME.email)?[ME.email]:[]).filter((x,i,a)=>a.indexOf(x)===i);
@@ -431,8 +432,14 @@ function screenBuilder(tid,draft){
       (step===2||step===3?'<div class="bsplit"><div class="bl">'+body+'</div>'+side()+'</div>':body)+bar);
     wire();draw();
     /* Only a new step starts at the top. Editing, adding or removing keeps the place. */
-    if(step!==shown){shown=step;try{ROOT.host.scrollIntoView({block:"start"})}catch(e){}}else{const p=$(".pvside");if(p)p.scrollTop=pvTop}
+    const fed=$("#fed");if(fed)fed.onclick=openEditor;
+    if(step!==shown){shown=step;try{ROOT.host.scrollIntoView({block:"start"})}catch(e){}if(step===3&&canEd())openEditor()}else{const p=$(".pvside");if(p)p.scrollTop=pvTop}
   };
+  const openEditor=()=>window.HDEditor.open({B,tpl,themeFrom:ROOT.querySelector(".hdroot")||ROOT.host,readText:READ_P,varDefs,
+    preview:()=>{DOC=mkDoc();S=mkS();return{DOC,v:values(),S}},values:()=>{DOC=mkDoc();S=mkS();return values()},
+    html:(D,v,St)=>window.HDV2.html(D,v,St,{html,full:false,base:"/docf/"}),
+    save:async()=>{render();const b=$("#sd");if(b&&b.onclick)await b.onclick();const e=$("#err");return e?e.textContent:""},
+    done:then=>{render();if(then==="review")goTo(4)}});
   const err=t=>{const e=$("#err");if(e)e.textContent=t||""};
   const goTo=n=>{if(n===step)return;if(n>step){for(let k=step;k<n;k++){const e=check(k);if(e){step=k;render();err(e);return}}}openIdx=-1;step=n;render()};
   const wire=()=>{
