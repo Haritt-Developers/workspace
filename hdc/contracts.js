@@ -218,7 +218,7 @@ function screenConsole(){
   try{localStorage.setItem("hd_adm",JSON.stringify(ADM));localStorage.setItem("hd_adm_t",String(Date.now()))}catch(e){}
   const cnt=f=>f==="all"?ADM.docs.length:f==="drafts"?(ADM.drafts||[]).length:ADM.docs.filter(d=>{const s=docState(d);return f==="wait"?(s==="wait"||s==="overdue"):s===f}).length;
   const chips=[["all","All"],["wait","Waiting"],["done","Completed"],["void","Cancelled"],["drafts","Drafts"]];
-  show('<div class="card top toolbar"><div><h1>Documents</h1><p style="margin:0">Agreements and contracts sent from Haritt Developers.</p></div><div class="acts" style="margin:0">'+(ME&&ME.admin?'<button class="btn ghost sm" id="ta">Team access</button>':'')+(can("create")?'<button class="btn" id="nw">New document</button>':'')+'</div></div>'+
+  show('<div class="card top toolbar"><div><h1>Documents</h1><p style="margin:0">Agreements and contracts sent from Haritt Developers.</p></div><div class="acts" style="margin:0">'+(ME&&ME.admin?'<a class="btn ghost sm" href="https://haritt.com/admin/apps/#ws" target="_blank" rel="noopener">Who has access</a>':'')+(can("create")?'<button class="btn" id="nw">New document</button>':'')+'</div></div>'+
     '<div class="card"><input id="q" type="search" placeholder="Search by title, person, project or client" value="'+esc(CF.q)+'"><div class="chips" id="cf" style="margin-top:10px">'+chips.map(c=>'<button type="button" class="chip'+(CF.f===c[0]?' on':'')+'" data-f="'+c[0]+'">'+c[1]+' ('+cnt(c[0])+')</button>').join("")+'</div><div id="lst">'+listHtml()+'</div></div>');
   const nw=$("#nw");if(nw)nw.onclick=()=>screenBuilder();const ta=$("#ta");if(ta)ta.onclick=()=>screenAccess();
   $("#q").oninput=e=>{CF.q=e.target.value;$("#lst").innerHTML=listHtml();wireList()};
