@@ -25,7 +25,11 @@ const fmtDate=d=>new Date(d).toLocaleDateString("en-GB",{...IST,day:"numeric",mo
 const fmtTime=d=>new Date(d).toLocaleString("en-GB",{...IST,day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",hour12:true}).replace(/\bam\b/,"AM").replace(/\bpm\b/,"PM")+" IST";
 let S=null,DOC=null,sig=null,busy=false;
 
-async function api(body){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});return r.json()}
+async function post_(body){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});return r.json()}
+/* A session keeps the rights it was made with. When the server refuses, sign in again once and retry, so access changes apply at once. */
+async function api(body){const r=await post_(body);if(body.sess&&r&&!r.ok&&(r.error==="auth"||r.error==="forbidden")&&(await relogin()).ok)return post_(Object.assign({},body,{sess:SESS}));return r}
+let RL=null;function relogin(){if(!WS)return Promise.resolve({ok:false});return RL||(RL=(async()=>{const r=await post_({action:"fb_login",idToken:WS.getToken?await WS.getToken():WS.idToken});if(r.ok){SESS=r.sess;try{localStorage.setItem("hd_sess",SESS)}catch(e){}if(r.list&&r.list.ok){setAdm(r.list);try{localStorage.setItem("hd_adm",JSON.stringify(ADM))}catch(e){}}}return r})().finally(()=>{RL=null}))}
+const tokenEmail=t=>{try{const c=JSON.parse(atob(String(t).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));return String(c.em||c.email||"").toLowerCase()}catch(e){return""}};
 const pKey=()=>"hdv:"+ID+":"+(TOK||"").slice(0,10);
 const getProof=()=>{try{return sessionStorage.getItem(pKey())||""}catch(e){return ""}};
 const setProof=v=>{try{sessionStorage.setItem(pKey(),v)}catch(e){}};
@@ -181,12 +185,18 @@ function screenOtp(email,err){
 let WS=null;const WSORIGIN="https://workspace.developers.haritt.com",EMB=true;
 async function wsLogin(d){WS=d;
   try{const cs=localStorage.getItem("hd_sess"),ca=JSON.parse(localStorage.getItem("hd_adm")||"null");
-    if(cs&&ca&&ca.docs){SESS=cs;setAdm(ca);home(d);
-      api({action:"list",sess:cs}).then(l=>{if(l.ok){setAdm(l);if($("#nw"))screenConsole()}else{localStorage.removeItem("hd_sess");localStorage.removeItem("hd_adm");if($("#nw"))wsLogin(d)}}).catch(()=>{});return}}catch(e){}
+    const who=tokenEmail(d.idToken);
+    if(cs&&ca&&ca.docs&&(!who||!ca.me||ca.me.email===who)){SESS=cs;setAdm(ca);home(d);const old=JSON.stringify(ca);
+      relogin().then(r=>{if(r.ok){if($("#nw")&&JSON.stringify(ADM)!==old)freshList()}else if(r.error&&r.error!=="server"){localStorage.removeItem("hd_sess");localStorage.removeItem("hd_adm");if($("#nw"))screenGate("Could not sign in ("+r.error+").")}}).catch(()=>{});return}}catch(e){}
   try{const r=await api({action:"fb_login",idToken:d.idToken});
   if(!r.ok){return screenGate(r.error==="not_allowed"?"This Workspace account is not a founder account.":"Could not sign in ("+(r.error||"no reply")+").")}
   SESS=r.sess;try{localStorage.setItem("hd_sess",SESS)}catch(e){}const l=r.list&&r.list.ok?r.list:await api({action:"list",sess:SESS});if(!l.ok)return screenGate();setAdm(l);home(d)}catch(e){console.error(e);screenGate("No internet or server problem.")}}
-function home(d){const x=d&&d.openDoc;if(x){const dr=(ADM.drafts||[]).find(y=>y.id===x);if(dr)return screenBuilder(null,dr);return screenAdmin(x)}screenConsole()}
+function home(d){if(d&&d.openDoc)return openTarget(d.openDoc);screenConsole()}
+/* Open the draft or document asked for (from a project page). A newer one may not be in the cached list yet; a deleted one goes to the list. */
+async function openTarget(x){const dr=()=>(ADM.drafts||[]).find(y=>y.id===x),doc=()=>(ADM.docs||[]).some(y=>y.id===x);
+  if(!dr()&&!doc()){show('<div class="spin"></div>');try{await reloadAdm()}catch(e){}}
+  if(dr())return screenBuilder(null,dr());if(doc())return screenAdmin(x);screenConsole();toast("That document is no longer there")}
+function freshList(){const q=$("#q");if(q&&ROOT.activeElement===q){$("#lst").innerHTML=listHtml();wireList()}else screenConsole()}
 
 async function resume(){
   if(EMB){show('<div class="spin"></div><p style="text-align:center">Loading...</p>');parent.postMessage({type:"hd-ready"},WSORIGIN);for(let i=0;i<40&&!WS;i++)await new Promise(r=>setTimeout(r,200));if(WS)return}
@@ -247,7 +257,7 @@ function screenAccess(){
 function allTemplates(){return TPL_BUILTIN.concat((ADM.tpls||[]).map(t=>Object.assign({saved:true,hi:null},t)))}
 function screenBuilder(tid,draft){
   const T=allTemplates();let tpl=T.find(t=>t.id===(draft&&draft.state?draft.state.tplId:tid))||T[0];
-  let B=null,idc=0,draftId=draft?draft.id:"",step=1,openIdx=-1,editText=false;
+  let B=null,idc=0,shown=0,draftId=draft?draft.id:"",step=1,openIdx=-1,editText=false;
   const blankH=()=>({name:"",role:"",email:"",phone:"",alt:""});
   const blankMeta=()=>({projectId:"",projectName:"",clientId:"",clientName:"",handler:blankH()});
   const load=t=>{tpl=t;B={meta:(B&&B.meta)||blankMeta(),deadline:(B&&B.deadline)||"",order:!!(B&&B.order),title:t.title,subtitle:t.subtitle||"",md:t.md,vars:{},roles:t.roles.map(r=>Object.assign({},r,{name:r.name||"",email:r.email||"",phone:r.phone||"",alt:r.alt||""}))};(t.vars||[]).forEach(v=>B.vars[v.k]=v.def||"")};
@@ -291,12 +301,12 @@ function screenBuilder(tid,draft){
     if(open){h+='<div class="scbody">'+pickHtml(i)+'<label>Role shown in the document</label><input data-i="'+i+'" data-f="label" value="'+esc(r.label)+'">'+
       '<div class="row"><div><label>Full name</label><input data-i="'+i+'" data-f="name" value="'+esc(r.name)+'" list="ctl"></div><div><label>Mobile</label><input data-i="'+i+'" data-f="phone" inputmode="tel" value="'+esc(r.phone)+'"></div></div>'+
       '<label>Email used for signing'+(isF(r)?' <span class="sl">use the company email, e.g. name@haritt.com</span>':'')+'</label><input data-i="'+i+'" data-f="email" type="email" value="'+esc(r.email)+'">'+
-      (isF(r)?(FREE.test(r.email)?'<p class="sl" style="color:#b45309;margin:4px 0 0">This is a personal email. For a professional record, use the company email as the signing email and add the personal one below.</p>':'')+'<label>Personal email, for record only <span class="sl">optional</span></label><input data-i="'+i+'" data-f="alt" type="email" value="'+esc(r.alt||'')+'"><p class="sl" style="margin:4px 0 0">Shown in the signing record. No link is sent here.</p>':'')+
+      (isF(r)?('<p class="sl fw" style="color:#b45309;margin:4px 0 0'+(FREE.test(r.email)?'':';display:none')+'">This is a personal email. For a professional record, use the company email as the signing email and add the personal one below.</p>')+'<label>Personal email, for record only <span class="sl">optional</span></label><input data-i="'+i+'" data-f="alt" type="email" value="'+esc(r.alt||'')+'"><p class="sl" style="margin:4px 0 0">Shown in the signing record. No link is sent here.</p>':'')+
       '<div class="acts">'+(i>0?'<button class="btn ghost sm" data-up="'+i+'">↑ Move up</button>':'')+(i<B.roles.length-1?'<button class="btn ghost sm" data-dn="'+i+'">↓ Move down</button>':'')+(B.roles.length>1?'<button class="btn ghost sm" style="color:#C62828" data-del="'+i+'">Remove</button>':'')+'</div></div>'}
     return h+'</div>'};
   const handlerHtml=()=>{const h=B.meta.handler,cp=B.roles.filter(r=>!isOur(r)).map(r=>esc((r.name||"").trim()||r.label));
     return '<div class="card"><h2>Who handled this conversation</h2><p class="hint">Our side. It is saved with the document and printed on the signed PDF, so there is proof that both sides were in contact. Both sides sign and both get the copy; Haritt keeps one too.</p>'+
-      (WS&&WS.team&&WS.team.filter(x=>x.name).length?'<label>Pick from team</label><select id="hs"><option value="">Choose a team member...</option>'+WS.team.filter(x=>x.name).map((x,n)=>'<option value="'+n+'">'+esc(x.name)+(x.role?' · '+esc(x.role):'')+'</option>').join('')+'</select>':'')+
+      (WS&&WS.team&&WS.team.filter(x=>x.name).length?'<label>Pick from team</label><select id="hs"><option value="">Choose a team member...</option>'+WS.team.filter(x=>x.name).map((x,n)=>'<option value="'+n+'"'+(h.email&&lc(x.email)===lc(h.email)?' selected':'')+'>'+esc(x.name)+(x.role?' · '+esc(x.role):'')+'</option>').join('')+'</select>':'')+
       '<div class="row"><div><label>Name</label><input id="hn" value="'+esc(h.name)+'"></div><div><label>Role</label><input id="hr" value="'+esc(h.role)+'"></div></div>'+
       '<div class="row"><div><label>Company email</label><input id="he" type="email" value="'+esc(h.email)+'"></div><div><label>Mobile</label><input id="hp" inputmode="tel" value="'+esc(h.phone)+'"></div></div>'+
       '<p class="sl" style="margin:10px 0 0">In conversation with: <b>'+(cp.join(", ")||"the other signers")+'</b></p><div class="acts"><button class="btn ghost sm" id="hsig">Add them as a signer</button></div></div>'};
@@ -328,9 +338,12 @@ function screenBuilder(tid,draft){
   const render=()=>{
     const body=step===1?s1():step===2?peopleHtml():step===3?s3():s4();
     const bar='<div class="bar"><div class="err" id="err"></div><div class="barin"><button class="btn ghost sm" id="bk2"'+(step===1?' disabled':'')+'>← Back</button><span class="grow"></span><button class="btn ghost sm" id="sd">Save draft</button>'+(step<4?'<button class="btn ghost sm pvbtn" id="pvo">Preview</button><button class="btn" id="nx">Next →</button>':(can("send")?'<button class="btn" id="go">Send for signature</button>':'<span class="sl">Ask a founder to send</span>'))+'</div></div>';
+    const pv=$(".pvside"),pvTop=pv?pv.scrollTop:0;
     show('<div class="card top"><p style="margin:0 0 6px"><button class="link" id="bk">← All documents</button></p><div class="toolbar"><div><div class="eyebrow">— '+(draftId?"Draft":"New document")+'</div><h1>Step '+step+' of 4 · '+STEPS[step-1][1]+'</h1></div></div>'+stepper()+'</div>'+
       (step===2||step===3?'<div class="bsplit"><div class="bl">'+body+'</div>'+side()+'</div>':body)+bar);
-    wire();draw();try{ROOT.host.scrollIntoView({block:"start"})}catch(e){}
+    wire();draw();
+    /* Only a new step starts at the top. Editing, adding or removing keeps the place. */
+    if(step!==shown){shown=step;try{ROOT.host.scrollIntoView({block:"start"})}catch(e){}}else{const p=$(".pvside");if(p)p.scrollTop=pvTop}
   };
   const err=t=>{const e=$("#err");if(e)e.textContent=t||""};
   const goTo=n=>{if(n===step)return;if(n>step){for(let k=step;k<n;k++){const e=check(k);if(e){step=k;render();err(e);return}}}openIdx=-1;step=n;render()};
@@ -354,10 +367,10 @@ function screenBuilder(tid,draft){
     const et=$("#et");if(et)et.onclick=()=>{editText=!editText;render()};
     const wireVars=()=>ROOT.querySelectorAll("[data-v]").forEach(i=>i.oninput=e=>{B.vars[i.dataset.v]=e.target.value;draw()});wireVars();
     const wireChips=()=>ROOT.querySelectorAll("[data-tok]").forEach(b=>b.onclick=()=>{const ta=$("#md"),a=ta.selectionStart,z=ta.selectionEnd,ins="{{"+b.dataset.tok+"}}";ta.value=ta.value.slice(0,a)+ins+ta.value.slice(z);ta.focus();ta.selectionStart=ta.selectionEnd=a+ins.length;B.md=ta.value;draw();$("#vs").innerHTML=varsHtml();wireVars()});wireChips();
-    ROOT.querySelectorAll("[data-f]").forEach(i=>i.oninput=e=>{const r=B.roles[+i.dataset.i];r[i.dataset.f]=e.target.value;if(i.dataset.f==="name"){const c=contacts.find(x=>x.name.toLowerCase()===e.target.value.trim().toLowerCase());if(c){if(c.email&&!r.email){r.email=c.email;ROOT.querySelector('[data-i="'+i.dataset.i+'"][data-f=email]').value=c.email}if(c.phone&&!r.phone){r.phone=c.phone;ROOT.querySelector('[data-i="'+i.dataset.i+'"][data-f=phone]').value=c.phone}}}draw();
+    ROOT.querySelectorAll("[data-f]").forEach(i=>i.oninput=e=>{const r=B.roles[+i.dataset.i];r[i.dataset.f]=e.target.value;if(i.dataset.f==="email"){const w=i.closest(".scbody").querySelector(".fw");if(w)w.style.display=FREE.test(r.email)?"":"none"}if(i.dataset.f==="name"){const c=contacts.find(x=>x.name.toLowerCase()===e.target.value.trim().toLowerCase());if(c){if(c.email&&!r.email){r.email=c.email;ROOT.querySelector('[data-i="'+i.dataset.i+'"][data-f=email]').value=c.email}if(c.phone&&!r.phone){r.phone=c.phone;ROOT.querySelector('[data-i="'+i.dataset.i+'"][data-f=phone]').value=c.phone}}}draw();
       const h=ROOT.querySelector("#hc .hsub");if(h)h.innerHTML=cp()});
-    ROOT.querySelectorAll('[data-f=email]').forEach(i=>i.onchange=()=>{if(isF(B.roles[+i.dataset.i]))render()});
-    ROOT.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{openIdx=+b.dataset.ed;render()});
+    ROOT.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const card=b.closest(".sc"),n=[...ROOT.querySelectorAll("#rs .sc")].indexOf(card),was=card.getBoundingClientRect().top;openIdx=+b.dataset.ed;render();
+      const now=ROOT.querySelectorAll("#rs .sc")[n];if(now)window.scrollBy({top:now.getBoundingClientRect().top-was,behavior:"instant"})});
     ROOT.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{B.roles.splice(+b.dataset.del,1);openIdx=-1;render()});
     ROOT.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{const i=+b.dataset.up,x=B.roles.splice(i,1)[0];B.roles.splice(i-1,0,x);openIdx=i-1;render()});
     ROOT.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{const i=+b.dataset.dn,x=B.roles.splice(i,1)[0];B.roles.splice(i+1,0,x);openIdx=i+1;render()});
@@ -371,8 +384,8 @@ function screenBuilder(tid,draft){
     ROOT.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const k=b.dataset.add;const P={founder:["Founder, Haritt Developers","for Haritt Developers"],team:["Team member, Haritt Developers",""],client:["Client",""],cm:["Client manager",""],owner:["Owner",""],witness:["Witness",""],other:["Signer",""]}[k];
       const f=(k==="client"||k==="cm")?[{k:"company",l:"Company or business name",opt:1},{k:"addr",l:"Address",multi:1}]:k==="owner"?[{k:"addr",l:"Your address",multi:1}]:[];
       idc++;B.roles.push({kind:k,alt:"",id:"x"+idc+Math.random().toString(36).slice(2,5),label:P[0],labelHi:"",note:P[1],fields:f,name:"",email:"",phone:""});openIdx=B.roles.length-1;render()});
-    $("#sd").onclick=async()=>{if(!can("create"))return err("You do not have rights to save drafts.");const b=$("#sd");b.disabled=true;
-      try{const r=await api({action:"draft_save",sess:SESS,draft:{id:draftId,title:B.title,state:{tplId:tpl.id,B,idc,step}}});if(r.ok){draftId=r.id;await reloadAdm();toast("Draft saved")}else err(r.error==="forbidden"?"You do not have rights to save drafts.":"Could not save. Update the script first.")}catch(e){err("No internet or server problem.")}finally{if($("#sd"))$("#sd").disabled=false}};
+    $("#sd").onclick=async()=>{const b=$("#sd");b.disabled=true;err("");
+      try{if(!can("create"))await relogin();if(!can("create"))return err("You do not have rights to save drafts.");const r=await api({action:"draft_save",sess:SESS,draft:{id:draftId,title:B.title,state:{tplId:tpl.id,B,idc,step}}});if(r.ok){draftId=r.id;await reloadAdm();toast("Draft saved")}else err(r.error==="forbidden"?"You do not have rights to save drafts.":"Could not save. Try again.")}catch(e){err("No internet or server problem.")}finally{if($("#sd"))$("#sd").disabled=false}};
     const go=$("#go");if(go)go.onclick=async()=>{if(busy)return;err("");const d=mkDoc();
       for(let k=1;k<=3;k++){const e=check(k);if(e){step=k;render();err(e);return}}
       busy=true;go.disabled=true;go.textContent="Sending...";
@@ -446,11 +459,14 @@ function wireStatus(){
   ROOT.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(S.links[b.dataset.copy]);toast(tt("Link copied","लिंक कॉपी हो गया"))}catch(e){ask({t:"Copy this link",m:"Select the link below and copy it.",input:1,val:S.links[b.dataset.copy],ok:"Done",noCancel:1})}});
   ROOT.querySelectorAll("[data-rem]").forEach(b=>b.onclick=async()=>{b.disabled=true;const r=await api({action:"remind",id:S.id,sess:SESS,who:b.dataset.rem});toast(r.ok?tt("Email sent again","ईमेल दोबारा भेज दिया"):r.error==="wait"?tt("Wait 10 minutes before sending again","दोबारा भेजने से पहले 10 मिनट रुकें"):tt("Could not send","भेज नहीं पाया"));b.disabled=false})}
 async function screenAdmin(id){
-  show('<div class="spin"></div>');
+  const same=!!$("#bkc")&&S&&S.id===id;if(!same)show('<div class="spin"></div>');
   try{const r=await api({action:"admin_view",id,sess:SESS});
-    if(!r.ok){if(r.error==="auth"){SESS="";try{sessionStorage.removeItem("hd_sess")}catch(e){}return screenGate("Your sign-in expired. Sign in again.")}return fail("Not found","नहीं मिला","This document was not found.","यह डॉक्यूमेंट नहीं मिला.")}
+    if(!r.ok){if(r.error==="not_found"){await reloadAdm();screenConsole();toast("That document is no longer there");return}
+      if(r.error==="auth"){SESS="";return screenGate("Your sign-in expired. Sign in again.")}return cantOpen(id,"Please try again.")}
     S=r.view;DOC=S.doc;if(S.complete&&!S.finalSent){try{await sendFinal()}catch(e){}}screenStatus()}
-  catch(e){fail("No connection","इंटरनेट नहीं है","Check your internet and try again.","इंटरनेट जाँचें और फिर कोशिश करें.")}}
+  catch(e){cantOpen(id,"Check your internet and try again.")}}
+function cantOpen(id,why){show('<div class="card top"><p style="margin:0 0 6px"><button class="link" id="bkc">← All documents</button></p><h1>Could not open this document</h1><p>'+esc(why)+'</p><button class="btn" id="rt">Try again</button></div>');
+  $("#bkc").onclick=()=>screenConsole();$("#rt").onclick=()=>screenAdmin(id)}
 const EVL={created:"Document created",invited:"Link emailed",opened:"Opened the link",verified:"Verified identity",signed:"Signed",reminded:"Reminder emailed",voided:"Document cancelled"};
 function infoHtml(){const m=DOC.meta||{},h=m.handler||{},rows=[];
   if(m.projectName)rows.push(["Project",esc(m.projectName)]);
