@@ -230,14 +230,16 @@ function wireList(){
   ROOT.querySelectorAll("[data-dd]").forEach(b=>b.onclick=async()=>{if(!await ask({t:"Delete this draft?",m:"The saved draft is removed. You cannot undo this.",ok:"Delete draft",bad:1}))return;b.disabled=true;const r=await api({action:"draft_del",id:b.dataset.dd,sess:SESS});if(r.ok){await reloadAdm();screenConsole();toast("Draft deleted")}else{b.disabled=false;toast("Could not delete")}});
   ROOT.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{const d=ADM.docs.find(x=>x.id===b.dataset.rm);if(!d||!await ask({t:'Delete "'+d.title+'"?',m:(d.complete?'This is a signed document. The signers keep their emailed copy. ':'Its signing links will stop working. ')+'It moves to the Drive bin.',ok:"Delete",bad:1}))return;b.disabled=true;const r=await api({action:"del",id:d.id,sess:SESS});if(r.ok){await reloadAdm();screenConsole();toast("Deleted")}else{b.disabled=false;toast(r.error==="forbidden"?"You do not have rights to delete.":"Could not delete. Update the script first.")}})}
 function screenConsole(){
+  const was=$("#cf"),left=was?was.scrollLeft:0;
   try{localStorage.setItem("hd_adm",JSON.stringify(ADM));localStorage.setItem("hd_adm_t",String(Date.now()))}catch(e){}
   const cnt=f=>f==="all"?ADM.docs.length:f==="drafts"?(ADM.drafts||[]).length:ADM.docs.filter(d=>{const s=docState(d);return f==="wait"?(s==="wait"||s==="overdue"):s===f}).length;
   const chips=[["all","All"],["wait","Waiting"],["done","Completed"],["void","Cancelled"],["drafts","Drafts"]];
   show('<div class="card top toolbar"><div><h1>Documents</h1><p style="margin:0">Agreements and contracts sent from Haritt Developers.</p></div><div class="acts" style="margin:0">'+(ME&&ME.admin?'<a class="btn ghost sm" href="https://haritt.com/admin/apps/#ws" target="_blank" rel="noopener">Who has access</a>':'')+(can("create")?'<button class="btn" id="nw">New document</button>':'')+'</div></div>'+
-    '<div class="card"><input id="q" type="search" placeholder="Search by title, person, project or client" value="'+esc(CF.q)+'"><div class="chips" id="cf" style="margin-top:10px">'+chips.map(c=>'<button type="button" class="chip'+(CF.f===c[0]?' on':'')+'" data-f="'+c[0]+'">'+c[1]+' ('+cnt(c[0])+')</button>').join("")+'</div><div id="lst">'+listHtml()+'</div></div>');
+    '<div class="card"><input id="q" type="search" placeholder="Search documents" value="'+esc(CF.q)+'"><div class="chips" id="cf" style="margin-top:10px">'+chips.map(c=>'<button type="button" class="chip'+(CF.f===c[0]?' on':'')+'" data-f="'+c[0]+'">'+c[1]+' ('+cnt(c[0])+')</button>').join("")+'</div><div id="lst">'+listHtml()+'</div></div>');
   const nw=$("#nw");if(nw)nw.onclick=()=>screenBuilder();const ta=$("#ta");if(ta)ta.onclick=()=>screenAccess();
   $("#q").oninput=e=>{CF.q=e.target.value;$("#lst").innerHTML=listHtml();wireList()};
   ROOT.querySelectorAll("#cf [data-f]").forEach(b=>b.onclick=()=>{CF.f=b.dataset.f;screenConsole()});
+  const cf=$("#cf"),on=cf&&cf.querySelector(".on");if(cf){cf.scrollLeft=left;if(on){const a=on.getBoundingClientRect(),z=cf.getBoundingClientRect();if(a.right>z.right-16)cf.scrollLeft+=a.right-z.right+16;else if(a.left<z.left+16)cf.scrollLeft-=z.left+16-a.left}}
   wireList()}
 function screenAccess(){
   const list=(ADM.access||[]).map(x=>Object.assign({},x));
@@ -319,18 +321,30 @@ const TPL_NEW=[
  mk_("blank","Other (write your own)","Agreement",["## Parties",HD_US,"- **{{other_name}}**, email {{other_email}}. (“Other party”)"],[sec("Points",[],{open:1})],[R_US,rl_("other","Other party","","other")],{v2:1,subtitle:""})];
 /* Only Client and Other are offered. The rest stay so that saved drafts still open. */
 TPL_NEW.forEach(t=>{if(t.id!=="client"&&t.id!=="blank")t.hidden=1});
-function allTemplates(){return TPL_NEW.concat(TPL_BUILTIN.filter(t=>t.id.indexOf("address")===0).map(t=>Object.assign({hidden:1},t))).concat((ADM.tpls||[]).map(t=>Object.assign({saved:true,hi:null},t)))}
+/* A default saved by a founder lies over the built-in template: same roles and detail boxes, their own wording and ticks. */
+function withDef(t){const d=(ADM.tpls||[]).filter(x=>x.base===t.id&&x.secs).pop();if(!d)return t;const v={};(d.vars||[]).forEach(x=>v[x.k]=x.def);
+  return Object.assign({},t,{def:d.id,title:d.title||t.title,subtitle:d.subtitle,readText:d.readText||"",vars:(t.vars||[]).map(x=>x.k in v?Object.assign({},x,{def:v[x.k]}):x),
+    secs:d.secs.map(x=>({h:x.h,std:x.std,scope:x.scope,open:x.open,pts:x.items}))})}
+const PT=p=>typeof p==="string"?{t:p.replace(/^~/,""),on:p[0]!=="~"}:Object.assign({},p);
+function allTemplates(){return TPL_NEW.map(withDef).concat(TPL_BUILTIN.filter(t=>t.id.indexOf("address")===0).map(t=>Object.assign({hidden:1},t))).concat((ADM.tpls||[]).filter(t=>!t.base).map(t=>Object.assign({saved:true,hi:null},t)))}
 function screenBuilder(tid,draft){
   const T=allTemplates();let tpl=T.find(t=>t.id===(draft&&draft.state?draft.state.tplId:tid))||T[0];
   let B=null,idc=0,shown=0,draftId=draft?draft.id:"",step=1,openIdx=-1,editText=false;
   const blankH=()=>({name:"",role:"",email:"",phone:"",alt:""});
   const blankMeta=()=>({projectId:"",projectName:"",clientId:"",clientName:"",handler:blankH()});
-  const load=t=>{tpl=t;B={meta:(B&&B.meta)||blankMeta(),deadline:(B&&B.deadline)||"",order:!!(B&&B.order),title:t.title,subtitle:t.subtitle||"",md:t.md,vars:{},auto:{},custom:!t.secs,type:"",secs:t.secs?t.secs.map(x=>({std:!!x.std,h:x.h,scope:!!x.scope,open:!!x.open,items:x.pts.map(p=>({t:p.replace(/^~/,""),on:p[0]!=="~"}))})):null,roles:t.roles.map(r=>Object.assign({},r,{name:r.name||"",email:r.email||"",phone:r.phone||"",alt:r.alt||""}))};(t.vars||[]).forEach(v=>B.vars[v.k]=v.def||(v.opts&&v.opts[0])||"");if(t.secs)setType((t.types||["Other"])[0])};
+  const load=t=>{tpl=t;B={meta:(B&&B.meta)||blankMeta(),deadline:(B&&B.deadline)||"",order:!!(B&&B.order),title:t.title,subtitle:t.subtitle||"",md:t.md,vars:{},auto:{},custom:!t.secs,type:"",secs:t.secs?t.secs.map(x=>({std:!!x.std,h:x.h,scope:!!x.scope,open:!!x.open,items:x.pts.map(PT)})):null,readText:t.readText||"",roles:t.roles.map(r=>Object.assign({},r,{name:r.name||"",email:r.email||"",phone:r.phone||"",alt:r.alt||""}))};(t.vars||[]).forEach(v=>B.vars[v.k]=v.def||(v.opts&&v.opts[0])||"");if(t.secs)setType((t.types||["Other"])[0])};
   const lc=a=>(a||"").toLowerCase();
   const EMAIL=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   const meMail=lc((WS&&WS.me)||(ME&&ME.email));
   const prefillHandler=()=>{const mine=((WS&&WS.team)||[]).find(x=>[x.email,x.alt].filter(Boolean).map(lc).includes(meMail));if(mine)B.meta.handler={name:mine.name||"",role:mine.role||"",email:mine.email||"",phone:mine.phone||"",alt:mine.alt||""}};
   if(draft&&draft.state&&draft.state.B){B=draft.state.B;idc=draft.state.idc||0;step=draft.state.step||1;B.meta=Object.assign(blankMeta(),B.meta||{});B.meta.handler=Object.assign(blankH(),B.meta.handler||{});B.auto=B.auto||{};if(!B.secs)B.custom=true}else{load(tpl);prefillHandler();syncHandler()}
+  /* ---------- keep as default ---------- */
+  const NOT_DEF=/^(project_|fee$|monthly$|timeline$|parent$|intro$|member_|other_|pay$)/;
+  const canDef=()=>!!(ME&&ME.admin&&!B.custom&&B.secs&&TPL_NEW.some(t=>t.id===tpl.id));
+  const saveDef=async()=>{const secs=B.secs.map(x=>({h:x.h,std:!!x.std,scope:!!x.scope,open:!!x.open,items:x.items.filter(i=>i.t.trim()&&i.from!=="project").map(i=>({t:i.t,on:!!i.on,p:i.p?1:0,own:x.scope?1:(i.own?1:0)}))}));
+    const t={base:tpl.id,name:tpl.name,title:B.title,subtitle:B.subtitle,md:"",readText:B.readText||"",secs,roles:tpl.roles,vars:(tpl.vars||[]).filter(v=>!NOT_DEF.test(v.k)).map(v=>({k:v.k,l:v.l,multi:v.multi,def:String(B.vars[v.k]||v.def||"")}))};
+    const r=await api({action:"tpl_save",sess:SESS,tpl:t}).catch(()=>({ok:false}));if(!r.ok||!r.base)return false;await reloadAdm();tpl=allTemplates().find(x=>x.id===tpl.id)||tpl;return true};
+  const DEF_Q=()=>'Every new "'+tpl.name+'" document will start with this wording and these ticks. Names, fee and dates are not saved, so do not leave a client\'s name typed inside a point.';
   /* ---------- points -> text ---------- */
   function setType(ty){B.type=ty;const x=(B.secs||[]).find(y=>y.scope);if(!x)return;const keep=x.items.filter(i=>i.own||i.from);
     x.items=keep.concat((SCOPE[ty]||SCOPE.Other).map(p=>({t:p.replace(/^~/,""),on:p[0]!=="~"&&!keep.some(k=>k.from)})))}
@@ -415,7 +429,7 @@ function screenBuilder(tid,draft){
   const textHtml=()=>'<div class="card"><div class="toolbar"><div><h2 style="margin:0">Full text</h2><p class="hint" style="margin:2px 0 0">'+(editText?'Changes here replace the tick list.':'Made from the points above.')+'</p></div><button class="btn ghost sm" id="et">'+(editText?'Hide editor':'Edit text')+'</button></div>'+
     (editText?'<div class="note" style="margin-top:12px"><b>#</b> numbered heading &nbsp; <b>##</b> heading without number &nbsp; <b>-</b> numbered point &nbsp; plain line = paragraph &nbsp; <b>**bold**</b></div><textarea id="md" class="mono" spellcheck="false">'+esc(B.md)+'</textarea><label>Insert a detail</label><div class="chips" id="ch">'+chipsHtml()+'</div>':'')+'</div>';
   const canEd=()=>!!(window.HDEditor&&window.HDV2&&tpl.v2&&B.secs&&!B.custom);
-  const s3=()=>{sync();return (canEd()?'<div class="card"><div class="toolbar"><div><h2 style="margin:0">Full page editor</h2><div class="sub">See the whole agreement and type on the page.</div></div><button type="button" class="btn" id="fed">Open editor</button></div></div>':'')+'<div id="vs">'+varsHtml()+'</div>'+secsHtml()+textHtml()};
+  const s3=()=>{sync();return (canEd()?'<div class="card"><div class="toolbar"><div><h2 style="margin:0">Full page editor</h2><div class="sub">See the whole agreement and type on the page.</div></div><button type="button" class="btn" id="fed">Open editor</button></div></div>':'')+(canDef()?'<div class="card defc"><h2>Default wording</h2><p class="hint">Keep this wording and these ticks for every new '+esc(tpl.name)+' document.</p><div class="acts"><button type="button" class="btn ghost sm" id="dfs">Save as default</button>'+(tpl.def?'<button type="button" class="btn ghost sm" id="dfr">Back to original</button>':'')+'</div></div>':'')+'<div id="vs">'+varsHtml()+'</div>'+secsHtml()+textHtml()};
   const chipsHtml=()=>tokens().map(t=>'<button type="button" class="chip" data-tok="'+t[0]+'">'+esc(t[1])+'</button>').join("");
   const s4=()=>{const rows=B.roles.map((r,i)=>'<div class="party" style="padding:10px 0"><div><div class="nm">'+(i+1)+'. '+esc(r.name)+'</div><div class="sub">'+esc(lbl(r,i))+'</div></div><div class="sub" style="text-align:right">'+esc(r.email)+'<br>'+(B.order&&i>0?'Emailed after '+esc(B.roles[i-1].name)+' signs':'Emailed a personal signing link now')+'</div></div>').join("");
     const h=B.meta.handler,copy=["developers@haritt.com"].concat(h.email?[h.email]:[]).concat(ME&&ME.email&&EMAIL.test(ME.email)?[ME.email]:[]).filter((x,i,a)=>a.indexOf(x)===i);
@@ -437,11 +451,14 @@ function screenBuilder(tid,draft){
     wire();draw();startAuto();
     /* Only a new step starts at the top. Editing, adding or removing keeps the place. */
     const fed=$("#fed");if(fed)fed.onclick=openEditor;
+    const dfs=$("#dfs");if(dfs)dfs.onclick=async()=>{if(!await ask({t:"Save as default?",m:DEF_Q(),ok:"Save"}))return;dfs.disabled=true;const ok=await saveDef();if(ok){render();toast("Saved as default")}else{dfs.disabled=false;toast("Could not save. Please try again.")}};
+    const dfr=$("#dfr");if(dfr)dfr.onclick=async()=>{if(!await ask({t:"Back to the original wording?",m:"Your saved default is removed and this document is filled again from the original.",ok:"Use original",bad:1}))return;const r=await api({action:"tpl_delete",id:tpl.def,sess:SESS}).catch(()=>({ok:false}));if(!r.ok)return toast("Could not remove. Please try again.");await reloadAdm();load(allTemplates().find(x=>x.id===tpl.id));refill();render();toast("Original wording is back")};
     if(step!==shown){shown=step;try{ROOT.host.scrollIntoView({block:"start"})}catch(e){}if(step===3&&canEd())openEditor()}else{const p=$(".pvside");if(p)p.scrollTop=pvTop}
   };
   const openEditor=()=>window.HDEditor.open({B,tpl,themeFrom:ROOT.querySelector(".hdroot")||ROOT.host,readText:READ_P,varDefs,
     preview:()=>{DOC=mkDoc();S=mkS();return{DOC,v:values(),S}},values:()=>{DOC=mkDoc();S=mkS();return values()},
     html:(D,v,St)=>window.HDV2.html(D,v,St,{html,full:false,base:"/docf/"}),
+    canDefault:canDef(),askDefault:DEF_Q(),setDefault:saveDef,
     save:async()=>{render();const b=$("#sd");if(b&&b.onclick)await b.onclick();const e=$("#err");return e?e.textContent:""},
     done:then=>{render();if(then==="review")goTo(4)}});
   /* ---------- auto-save: this device at once (survives refresh), then the Drafts list ---------- */

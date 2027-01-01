@@ -33,7 +33,18 @@ label.f{display:block;font-size:11.5px;font-weight:600;color:var(--mut,#6E6A63);
 .side button.add{margin:6px 0 0;width:100%;text-align:left}
 @media(hover:none){.page .row>.ic,.page .row>.dh,.page .sec>.dh,.page .acts{opacity:1}}
 @media(max-width:600px){.page .v2 .bd{padding-left:34px;padding-right:10px}.page button.dh{left:-28px}.page .acts{gap:0}.page button.add{margin-left:30px}}
-@media(max-width:1000px){.main{grid-template-columns:1fr}.side,.desk{display:none;border:0}.ed[data-tab=p] .side.l,.ed[data-tab=d] .side.r,.ed[data-tab=g] .desk{display:block}.desk{padding:8px}.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;background:var(--card,#fff);border-top:1px solid var(--line,#E4E1DA)}.tabs button.on{background:#E8461F;color:#fff;border-color:#E8461F}.top{flex-wrap:wrap}.ttl{flex:1 1 60%}}`;
+@media(max-width:1000px){.main{grid-template-columns:1fr}.side,.desk{display:none;border:0}.ed[data-tab=p] .side.l,.ed[data-tab=d] .side.r,.ed[data-tab=g] .desk{display:block}.desk{padding:8px}.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px;background:var(--card,#fff);border-top:1px solid var(--line,#E4E1DA)}.tabs button.on{background:#E8461F;color:#fff;border-color:#E8461F}}
+/* phones: one line on top, clear of the clock and the home bar; fields at 16px so the iPhone does not zoom; controls only beside the line being typed */
+@media(max-width:820px){.ed{font-size:14px}button{border-radius:99px;min-height:40px}
+.top{padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px;gap:6px}.top [data-a=back]{width:40px;padding:0;font-size:0;flex:none}.top [data-a=back]::before{content:"←";font-size:18px}.top button{padding:0 13px}.ttl b{font-size:15px}.ttl span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w{display:none}
+.tools{padding:6px 10px;scrollbar-width:none;touch-action:pan-x;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}.tools::after{content:"";flex:none;width:40px}.tools button{flex:none;min-width:40px}
+.tabs{padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+.side input[type=text],.side select{font-size:16px;min-height:44px;border-radius:12px}label.pt{font-size:14.5px;padding:9px 0;gap:10px}label.pt input,.page .sel{width:20px;height:20px}summary{min-height:44px;align-items:center}.side button.add,.page button.add{min-height:40px;font-size:13px}
+[contenteditable=true]{-webkit-user-select:text;user-select:text}.page [contenteditable=true]:focus{font-size:16px}
+.page button.dh{height:36px;top:-6px}.side .ol>button.dh{min-width:34px}
+.page button.ic{width:36px;height:36px;min-height:36px;font-size:15px}.page .row>.ic{display:none;margin:-6px 0 0 4px}.page .row:focus-within>.ic{display:block}
+.page .sec .acts{display:none}.page .xs:focus-within .sec{flex-wrap:wrap}.page .xs:focus-within .sec .acts{display:flex;width:100%;justify-content:flex-end}}`;
 
 function open(o){
   const B=o.B,tpl=o.tpl;
@@ -42,8 +53,8 @@ function open(o){
   const root=host.attachShadow({mode:"open"});document.body.appendChild(host);
   const prevOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow="hidden";
   root.innerHTML=`<style>${CSS}</style><div class="ed" data-tab="g">
-  <div class="top"><button data-a="back">← Back</button><div class="ttl"><b></b><span>Type on the page. Drag ⠿ to move. Enter makes a new point.</span></div><button data-a="save">Save draft</button><button class="pri" data-a="review">Review and send →</button></div>
-  <div class="tools"><button data-a="undo" title="Undo">↶</button><button data-a="redo" title="Redo">↷</button><i></i><button data-a="bold" title="Bold"><b>B</b></button><i></i><button data-a="head">+ Heading</button><button data-a="point">+ Point</button><button data-a="text">+ Text</button><i></i><button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button><button data-a="del">✕ Delete</button><i></i><button data-a="pick">☐ Select many</button><button data-a="wipe" hidden>Delete selected</button></div>
+  <div class="top"><button data-a="back">← Back</button><div class="ttl"><b></b><span>${matchMedia("(max-width:820px)").matches?"Tap a line to type":"Type on the page. Drag ⠿ to move. Enter makes a new point."}</span></div><button data-a="save">Save<span class="w"> draft</span></button><button class="pri" data-a="review">Review<span class="w"> and send</span> →</button></div>
+  <div class="tools"><button data-a="def" hidden>★ Save as default</button><button data-a="undo" title="Undo">↶</button><button data-a="redo" title="Redo">↷</button><i></i><button data-a="bold" title="Bold"><b>B</b></button><i></i><button data-a="head">+ Heading</button><button data-a="point">+ Point</button><button data-a="text">+ Text</button><i></i><button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button><button data-a="del">✕ Delete</button><i></i><button data-a="pick">☐ Select many</button><button data-a="wipe" hidden>Delete selected</button></div>
   <div class="main"><aside class="side l"></aside><div class="desk"><div class="page"></div></div><aside class="side r"></aside></div>
   <div class="tabs"><button data-t="p">Points</button><button data-t="g" class="on">Page</button><button data-t="d">Details</button></div></div>`;
   const $=q=>root.querySelector(q),ed=$(".ed"),page=$(".page");
@@ -171,15 +182,24 @@ function open(o){
 
   /* ---- buttons ---- */
   const tidy=()=>{B.secs.forEach(x=>x.items=x.items.filter(i=>i.t.trim()))};
-  function close(then){window.removeEventListener("hashchange",gone);document.documentElement.style.overflow=prevOverflow;host.remove();if(then!=="gone")o.done(then)}
+  function close(then){window.removeEventListener("hashchange",gone);leave();document.documentElement.style.overflow=prevOverflow;host.remove();if(then!=="gone")o.done(then)}
+  /* the phone's own Back closes the editor only: Android tells a CloseWatcher, elsewhere one history step stands for the editor */
+  let watch=null,stepped=false;
+  const popped=()=>{stepped=false;tidy();close("back")};
+  const leave=()=>{if(watch){watch.onclose=null;watch.destroy();watch=null}window.removeEventListener("popstate",popped);if(stepped){stepped=false;if(history.state&&history.state.hded)history.back()}};
+  if(window.CloseWatcher){watch=new CloseWatcher();watch.onclose=()=>{watch=null;tidy();close("back")}}
+  else if(matchMedia("(max-width:820px)").matches){history.pushState({hded:1},"");stepped=true;window.addEventListener("popstate",popped)}
   const gone=()=>close("gone");window.addEventListener("hashchange",gone);
   root.querySelector(".tools").addEventListener("mousedown",e=>e.preventDefault());
+  page.addEventListener("mousedown",e=>{if(e.target.closest("button:not(.dh)"))e.preventDefault()});
+  $("[data-a=def]").hidden=!o.canDefault;
   root.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const a=b.dataset.a;
     if(b.dataset.t){ed.dataset.tab=b.dataset.t;root.querySelectorAll("[data-t]").forEach(x=>x.classList.toggle("on",x===b));return}
     const x=b.dataset.x,n=+b.dataset.s;
     if(x){if(x==="rm")remove(n,+b.dataset.i);else if(x==="secrm")remove(n,null);else if(x==="dup")duplicate(n);else if(x==="add")addAtEnd(n);else if(x==="newsec"){cur=null;ed.dataset.tab="g";root.querySelectorAll("[data-t]").forEach(t=>t.classList.toggle("on",t.dataset.t==="g"));addHeading(true)}else if(x==="back")addBack(n);else if(x==="secup"||x==="secdown"){cur={s:n,i:null};move(x==="secup"?-1:1)}return}
     if(a==="pick")pick();else if(a==="wipe")wipe();else if(a==="back"){tidy();close("back")}else if(a==="review"){tidy();close("review")}
-    else if(a==="save"){b.disabled=true;b.textContent="Saving...";tidy();const err=await o.save();b.disabled=false;b.textContent=err?"Not saved":"Saved ✓";$(".ttl span").textContent=err||"Draft saved.";drawPage();setTimeout(()=>b.textContent="Save draft",1800)}
+    else if(a==="save"){b.disabled=true;b.textContent="Saving...";tidy();const err=await o.save();b.disabled=false;b.textContent=err?"Not saved":"Saved ✓";$(".ttl span").textContent=err||"Draft saved.";drawPage();setTimeout(()=>b.innerHTML='Save<span class="w"> draft</span>',1800)}
+    else if(a==="def"){tidy();if(confirm("Save as default?\n\n"+o.askDefault)){b.disabled=true;const ok=await o.setDefault();b.disabled=false;$(".ttl span").textContent=ok?"Saved as default ✓":"Could not save the default.";}drawPage()}
     else if(a==="undo")undo();else if(a==="redo")redo();else if(a==="bold"){document.execCommand("bold");const el=root.activeElement;if(el)el.dispatchEvent(new Event("input",{bubbles:true}))}
     else if(a==="head")addHeading();else if(a==="point")addItem(false);else if(a==="text")addItem(true);
     else if(a==="up")move(-1);else if(a==="down")move(1);else if(a==="del"&&cur)remove(cur.s,cur.i)});
