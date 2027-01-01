@@ -192,7 +192,11 @@ async function wsLogin(d){WS=d;
   try{const r=await api({action:"fb_login",idToken:d.idToken});
   if(!r.ok){return screenGate(r.error==="not_allowed"?"This Workspace account is not a founder account.":"Could not sign in ("+(r.error||"no reply")+").")}
   SESS=r.sess;try{localStorage.setItem("hd_sess",SESS)}catch(e){}const l=r.list&&r.list.ok?r.list:await api({action:"list",sess:SESS});if(!l.ok)return screenGate();setAdm(l);home(d)}catch(e){console.error(e);screenGate("No internet or server problem.")}}
-function home(d){if(d&&d.openDoc)return openTarget(d.openDoc);screenConsole()}
+const WIPK="hd_wip";
+function home(d){if(d&&d.openDoc)return openTarget(d.openDoc);
+  let w=null;try{w=JSON.parse(localStorage.getItem(WIPK)||"null")}catch(e){}
+  if(w&&w.B&&w.who===String((d&&d.me)||(ME&&ME.email)||"").toLowerCase()&&Date.now()-w.at<6048e5&&can("create")){screenBuilder(null,{id:w.draftId,state:w});toast("Opened where you left off");return}
+  screenConsole()}
 /* Open the draft or document asked for (from a project page). A newer one may not be in the cached list yet; a deleted one goes to the list. */
 async function openTarget(x){const dr=()=>(ADM.drafts||[]).find(y=>y.id===x),doc=()=>(ADM.docs||[]).some(y=>y.id===x);
   if(!dr()&&!doc()){show('<div class="spin"></div>');try{await reloadAdm()}catch(e){}}
@@ -430,7 +434,7 @@ function screenBuilder(tid,draft){
     const pv=$(".pvside"),pvTop=pv?pv.scrollTop:0;
     show('<div class="card top"><p style="margin:0 0 6px"><button class="link" id="bk">← All documents</button></p><div class="toolbar"><div><div class="eyebrow">— '+(draftId?"Draft":"New document")+'</div><h1>Step '+step+' of 4 · '+STEPS[step-1][1]+'</h1></div></div>'+stepper()+'</div>'+
       (step===2||step===3?'<div class="bsplit"><div class="bl">'+body+'</div>'+side()+'</div>':body)+bar);
-    wire();draw();
+    wire();draw();startAuto();
     /* Only a new step starts at the top. Editing, adding or removing keeps the place. */
     const fed=$("#fed");if(fed)fed.onclick=openEditor;
     if(step!==shown){shown=step;try{ROOT.host.scrollIntoView({block:"start"})}catch(e){}if(step===3&&canEd())openEditor()}else{const p=$(".pvside");if(p)p.scrollTop=pvTop}
@@ -440,10 +444,26 @@ function screenBuilder(tid,draft){
     html:(D,v,St)=>window.HDV2.html(D,v,St,{html,full:false,base:"/docf/"}),
     save:async()=>{render();const b=$("#sd");if(b&&b.onclick)await b.onclick();const e=$("#err");return e?e.textContent:""},
     done:then=>{render();if(then==="review")goTo(4)}});
+  /* ---------- auto-save: this device at once (survives refresh), then the Drafts list ---------- */
+  const sig=()=>JSON.stringify([tpl.id,B],(k,v)=>k==="md"?undefined:k==="items"&&Array.isArray(v)?v.filter(i=>(i.t||"").trim()):v);
+  let base=null,saved=null,seen="",seenAt=0,saving=null,timer=0,stopped=false;
+  const newId=()=>"d"+Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>(n%36).toString(36)).join("");
+  const keep=()=>{if(stopped||base===null||(sig()===base&&!draftId&&step===1))return;try{localStorage.setItem(WIPK,JSON.stringify({who:meMail,at:Date.now(),draftId,tplId:tpl.id,B,idc,step,dirty:sig()!==saved}))}catch(e){}};
+  const status=t=>{const h=document.getElementById("hd-editor"),e=h&&h.shadowRoot.querySelector(".ttl span");if(e)e.textContent=t};
+  const saveNow=async()=>{while(saving)await saving;if(stopped)return{ok:true};if(!draftId)draftId=newId();const now=sig(),draft={id:draftId,title:B.title,state:{tplId:tpl.id,B:JSON.parse(JSON.stringify(B)),idc,step}};
+    saving=api({action:"draft_save",sess:SESS,draft}).catch(()=>({ok:false}));const r=await saving;saving=null;
+    if(r.ok){saved=now;const row={id:draftId,title:draft.title,by:(ME&&ME.email)||meMail,updated:new Date().toISOString(),state:draft.state};ADM.drafts=[row].concat((ADM.drafts||[]).filter(x=>x.id!==draftId));try{localStorage.setItem("hd_adm",JSON.stringify(ADM))}catch(e){}}
+    keep();return r};
+  const stop=()=>{stopped=true;clearInterval(timer);window.removeEventListener("pagehide",keep);try{localStorage.removeItem(WIPK)}catch(e){}};
+  const tick=()=>{if(stopped)return;
+    if(!ROOT.host.isConnected||!$("#bk2")){clearInterval(timer);window.removeEventListener("pagehide",keep);if(sig()!==saved&&can("create"))saveNow();return}
+    const now=sig();if(now!==seen){seen=now;seenAt=Date.now();keep();return}
+    keep();if(now!==saved&&!saving&&Date.now()-seenAt>2500&&can("create"))saveNow().then(r=>status(r.ok?"Saved in Drafts ✓":"Saved on this device. No internet for Drafts."))};
+  const startAuto=()=>{if(timer||stopped)return;base=seen=sig();saved=draft&&draft.state&&draft.state.dirty?"":base;seenAt=Date.now();timer=setInterval(tick,700);window.addEventListener("pagehide",keep)};
   const err=t=>{const e=$("#err");if(e)e.textContent=t||""};
   const goTo=n=>{if(n===step)return;if(n>step){for(let k=step;k<n;k++){const e=check(k);if(e){step=k;render();err(e);return}}}openIdx=-1;step=n;render()};
   const wire=()=>{
-    $("#bk").onclick=()=>screenConsole();
+    $("#bk").onclick=async()=>{if(base!==null&&sig()!==saved&&can("create"))await saveNow();stop();screenConsole()};
     ROOT.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>goTo(+b.dataset.go));
     $("#bk2").onclick=()=>goTo(step-1);const nx=$("#nx");if(nx)nx.onclick=()=>goTo(step+1);
     const pvo=$("#pvo");if(pvo)pvo.onclick=()=>{const ov=document.createElement("div");ov.className="ov";ov.innerHTML='<div class="ovh"><b>Preview</b><span class="pgs sub"></span><button class="btn ghost sm" id="ovc">Close</button></div><div class="ovb"><div class="pvbox">'+sheet()+'</div></div>';ROOT.querySelector(".hdroot").appendChild(ov);ov.querySelector("#ovc").onclick=()=>ov.remove();draw()};
@@ -491,13 +511,13 @@ function screenBuilder(tid,draft){
       const f=(k==="client"||k==="cm")?[{k:"company",l:"Company or business name",opt:1},{k:"addr",l:"Address",multi:1}]:k==="owner"?[{k:"addr",l:"Your address",multi:1}]:[];
       idc++;B.roles.push({kind:k,alt:"",id:"x"+idc+Math.random().toString(36).slice(2,5),label:P[0],labelHi:"",note:P[1],fields:f,name:"",email:"",phone:""});openIdx=B.roles.length-1;render()});
     $("#sd").onclick=async()=>{const b=$("#sd");b.disabled=true;err("");
-      try{if(!can("create"))await relogin();if(!can("create"))return err("You do not have rights to save drafts.");const r=await api({action:"draft_save",sess:SESS,draft:{id:draftId,title:B.title,state:{tplId:tpl.id,B,idc,step}}});if(r.ok){draftId=r.id;await reloadAdm();toast("Draft saved")}else err(r.error==="forbidden"?"You do not have rights to save drafts.":"Could not save. Try again.")}catch(e){err("No internet or server problem.")}finally{if($("#sd"))$("#sd").disabled=false}};
+      try{if(!can("create"))await relogin();if(!can("create"))return err("You do not have rights to save drafts.");const r=await saveNow();if(r.ok){await reloadAdm();toast("Draft saved")}else err(r.error==="forbidden"?"You do not have rights to save drafts.":"Could not save. Try again.")}catch(e){err("No internet or server problem.")}finally{if($("#sd"))$("#sd").disabled=false}};
     const go=$("#go");if(go)go.onclick=async()=>{if(busy)return;err("");const d=mkDoc();
       for(let k=1;k<=3;k++){const e=check(k);if(e){step=k;render();err(e);return}}
       busy=true;go.disabled=true;go.textContent="Sending...";
       try{const r=await api({action:"create",sess:SESS,ua:navigator.userAgent,doc:Object.assign({},d,{deadline:B.deadline||"",order:!!B.order}),roles:B.roles.map(x=>({id:x.id,label:x.label.trim(),labelHi:x.labelHi||"",note:x.note||"",fields:x.fields||[],name:x.name.trim(),email:x.email.trim(),alt:(x.alt||'').trim(),phone:x.phone.trim()}))});
         if(!r.ok){err(r.error==="auth"?"Your sign-in expired. Open the console again.":r.error==="forbidden"?"You do not have rights to send documents. Save it as a draft instead.":"Could not send. Check the details and try again.");return}
-        if(draftId){try{await api({action:"draft_del",sess:SESS,id:draftId})}catch(e){}}
+        stop();while(saving)await saving;if(draftId){try{await api({action:"draft_del",sess:SESS,id:draftId})}catch(e){}}
         await reloadAdm();await screenAdmin(r.id)}
       catch(e){err("No internet or server problem. Try again.")}finally{busy=false;const g=$("#go");if(g){g.disabled=false;g.textContent="Send for signature"}}};
   };
