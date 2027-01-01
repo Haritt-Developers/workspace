@@ -317,7 +317,7 @@ function screenBuilder(tid,draft){
   /* ---------- auto fill: only into empty, default or earlier auto-filled fields ---------- */
   function put(o,k,v,tag,def){def=def||"";if(!o[k]||o[k]===def||o[k]===B.auto[tag]){o[k]=v||def;B.auto[tag]=o[k]}}
   function syncHandler(){const h=B.meta.handler,r=B.roles.find(x=>x.id==="haritt");if(!r||!h.name)return;["name","email","phone"].forEach(k=>put(r,k,h[k],"h_"+k))}
-  function fillClient(c){const r=B.roles.find(x=>x.kind==="client");if(!r)return;put(r,"name",c&&c.name,"c_name");put(r,"email",c&&c.email,"c_email");put(r,"phone",c&&c.phone,"c_phone")}
+  function fillClient(c){const r=B.roles.find(x=>x.kind==="client")||B.roles.find(x=>x.kind==="other");if(!r)return;put(r,"name",c&&c.name,"c_name");put(r,"email",c&&c.email,"c_email");put(r,"phone",c&&c.phone,"c_phone")}
   function fillProject(p){const def=k=>{const v=(tpl.vars||[]).find(x=>x.k===k);return v&&v.def||""};
     put(B.vars,"project_name",p&&p.name,"p_name");put(B.vars,"project_no",p&&p.no,"p_no");
     const money=p&&p.price?Number(p.price).toLocaleString("en-IN"):"";put(B.vars,"fee",money,"p_fee");
