@@ -37,9 +37,9 @@ function open(o){
   const openSecs=new Set([0]);
 
   /* ---- history ---- */
-  const snap=()=>JSON.stringify({s:B.secs,v:B.vars,t:B.title});
+  const snap=()=>JSON.stringify({s:B.secs,v:B.vars,t:B.title,r:B.readText||""});
   const mark=()=>{const n=snap();if(n!==last){if(last)past.push(last);last=n;next=[];if(past.length>100)past.shift()}buttons()};
-  const restore=j=>{const x=JSON.parse(j);B.secs=x.s;B.vars=x.v;B.title=x.t;last=j;cur=null;all()};
+  const restore=j=>{const x=JSON.parse(j);B.secs=x.s;B.vars=x.v;B.title=x.t;B.readText=x.r;last=j;cur=null;all()};
   const undo=()=>{mark();if(!past.length)return;next.push(last);restore(past.pop())};
   const redo=()=>{if(!next.length)return;past.push(last);restore(next.pop())};
   const buttons=()=>{$('[data-a=undo]').disabled=!past.length&&snap()===last;$('[data-a=redo]').disabled=!next.length;["up","down","del"].forEach(a=>$(`[data-a=${a}]`).disabled=!cur)};
@@ -63,8 +63,11 @@ function open(o){
       let k=0;x.items.forEach((it,i)=>{if(!it.on)return;
         if(it.p)h+=`<p class="pp" contenteditable="true" data-s="${s}" data-i="${i}" data-ph="Type text">${toHtml(it.t)}</p>`;
         else h+=`<div class="cl"><i>${n}.${++k}</i><div contenteditable="true" data-s="${s}" data-i="${i}" data-ph="Type a point, or paste a list">${toHtml(it.t)}</div></div>`})});
-    if(tpl.v2)h+=`<div class="read"><strong>Please read before you sign</strong>${esc(o.readText).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>")}</div>`;
+    if(tpl.v2)h+=`<div class="read"><strong>Please read before you sign</strong><div contenteditable="true" data-top="read">${toHtml((B.readText||"").trim()||o.readText)}</div></div>`;
     bd.insertAdjacentHTML("beforeend",h);
+    /* Title and opening line are typed on the page; the boxes below them jump to their field. */
+    [["h1","title"],[".intro","intro"]].forEach(([q,k])=>{const el=page.querySelector(q);if(el){el.setAttribute("contenteditable","true");el.dataset.top=k}});
+    page.querySelectorAll(".meta>div,.tiles>div,.parties>div").forEach(el=>{el.style.cursor="pointer";el.title="Change in Details";el.dataset.jump=(el.querySelector(".k")||{}).textContent||""});
     $(".ttl b").textContent=B.title||"Agreement"}
   const focus=(s,i,end)=>{const el=page.querySelector(i==null?`[data-s="${s}"]:not([data-i])`:`[data-s="${s}"][data-i="${i}"]`);if(!el)return;el.focus();const r=document.createRange();r.selectNodeContents(el);r.collapse(!end);const g=(root.getSelection?root:document).getSelection();g.removeAllRanges();g.addRange(r);el.scrollIntoView({block:"nearest"});cur={s:+el.dataset.s,i:el.dataset.i==null?null:+el.dataset.i};buttons()};
 
@@ -77,24 +80,27 @@ function open(o){
   function drawRight(){
     const defs=o.varDefs();
     $(".side.r").innerHTML='<h4>Details</h4><div class="hint">Change here, the page changes.</div><label class="f">Title</label><input type="text" data-title value="'+esc(B.title)+'">'+
-      defs.map(v=>`<label class="f">${esc(v.l)}</label>`+(v.opts?`<select data-v="${v.k}">${v.opts.map(p=>`<option${B.vars[v.k]===p?" selected":""}>${esc(p)}</option>`).join("")}</select>`:`<input type="text" data-v="${v.k}" value="${esc(B.vars[v.k])}">`)).join("")+
+      defs.filter(v=>v.k!=="intro").map(v=>`<label class="f">${esc(v.l)}</label>`+(v.opts?`<select data-v="${v.k}">${v.opts.map(p=>`<option${B.vars[v.k]===p?" selected":""}>${esc(p)}</option>`).join("")}</select>`:`<input type="text" data-v="${v.k}" value="${esc(B.vars[v.k])}">`)).join("")+
       '<h4 style="margin-top:18px">Who signs</h4>'+B.roles.map((r,n)=>`<label class="f">${esc(r.label)}</label><input type="text" data-r="${n}" data-f="name" placeholder="Name" value="${esc(r.name)}"><input type="text" data-r="${n}" data-f="email" placeholder="Email" value="${esc(r.email)}" style="margin-top:6px"><input type="text" data-r="${n}" data-f="phone" placeholder="Mobile" value="${esc(r.phone)}" style="margin-top:6px">`).join("");
     $(".side.r").querySelectorAll("input,select").forEach(e=>e.onchange=()=>{mark();if(e.dataset.v)B.vars[e.dataset.v]=e.value;else if(e.dataset.f)B.roles[e.dataset.r][e.dataset.f]=e.value.trim();else B.title=e.value;mark();drawPage();drawLeft()})}
   const all=()=>{drawPage();drawLeft();drawRight();buttons()};
 
   /* ---- typing ---- */
-  page.addEventListener("focusin",e=>{const el=e.target.closest("[data-s]");if(!el)return;mark();cur={s:+el.dataset.s,i:el.dataset.i==null?null:+el.dataset.i};buttons()});
-  page.addEventListener("input",e=>{const el=e.target.closest("[data-s]");if(!el)return;const x=B.secs[el.dataset.s];if(el.dataset.i==null)x.h=toText(el).trim()||"Heading";else{const it=x.items[el.dataset.i];it.t=toText(el);it.own=1}$('[data-a=undo]').disabled=false});
+  page.addEventListener("focusin",e=>{if(e.target.closest("[data-top]")){mark();cur=null;buttons();return}const el=e.target.closest("[data-s]");if(!el)return;mark();cur={s:+el.dataset.s,i:el.dataset.i==null?null:+el.dataset.i};buttons()});
+  const JUMP={"Project":"[data-v=project_name]","Project manager":'[data-f=name]',"Total fee":"[data-v=fee]","Extra fee":"[data-v=fee]","Monthly fee":"[data-v=monthly]","Advance":"[data-v=advance]","Before live":"[data-v=payment_terms]","Tentative go live":"[data-v=timeline]"};
+  page.addEventListener("click",e=>{const el=e.target.closest("[data-jump]");if(!el)return;const q=JUMP[el.dataset.jump]||(/Client/.test(el.dataset.jump)?'[data-r="1"][data-f=name]':/provider/.test(el.dataset.jump)?'[data-r="0"][data-f=name]':null),f=q&&$(".side.r "+q);if(!f)return;ed.dataset.tab="d";root.querySelectorAll("[data-t]").forEach(x=>x.classList.toggle("on",x.dataset.t==="d"));f.scrollIntoView({block:"center"});f.focus()});
+  page.addEventListener("input",e=>{const t=e.target.closest("[data-top]");if(t){const k=t.dataset.top,x=toText(t).trim();if(k==="title"){B.title=x;$(".ttl b").textContent=x||"Agreement";const f=$("[data-title]");if(f)f.value=x}else if(k==="intro")B.vars.intro=x;else B.readText=x;$('[data-a=undo]').disabled=false;return}
+    const el=e.target.closest("[data-s]");if(!el)return;const x=B.secs[el.dataset.s];if(el.dataset.i==null)x.h=toText(el).trim()||"Heading";else{const it=x.items[el.dataset.i];it.t=toText(el);it.own=1}$('[data-a=undo]').disabled=false});
   page.addEventListener("focusout",()=>setTimeout(()=>{if(host.isConnected){mark();drawLeft()}},0));
   const addAfter=(s,i,text,isP)=>{B.secs[s].items.splice(i+1,0,{t:text||"",on:true,own:1,p:isP?1:0});return i+1};
-  page.addEventListener("keydown",e=>{const el=e.target.closest("[data-s]");if(!el)return;const s=+el.dataset.s,i=el.dataset.i==null?null:+el.dataset.i;
+  page.addEventListener("keydown",e=>{if(e.target.closest("[data-top]")){if(e.key==="Enter")e.preventDefault();return}const el=e.target.closest("[data-s]");if(!el)return;const s=+el.dataset.s,i=el.dataset.i==null?null:+el.dataset.i;
     if(e.key==="Enter"){e.preventDefault();mark();
       if(i==null){const f=B.secs[s].items.findIndex(x=>x.on);drawPage();return focus(s,f,1)}
       const g=(root.getSelection?root:document).getSelection();let rest="";if(g.rangeCount){const r=g.getRangeAt(0),t=document.createRange();t.selectNodeContents(el);t.setStart(r.endContainer,r.endOffset);const box=document.createElement("div");box.appendChild(t.extractContents());rest=toText(box).replace(/\*\*\*\*/g,"").trim()}
       B.secs[s].items[i].t=toText(el).trim();const j=addAfter(s,i,rest,B.secs[s].items[i].p);mark();drawPage();focus(s,j)}
     else if(e.key==="Backspace"&&i!=null&&!toText(el).trim()){e.preventDefault();remove(s,i)}
     else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redo():undo()}});
-  page.addEventListener("paste",e=>{const el=e.target.closest("[data-s]");if(!el)return;e.preventDefault();const raw=(e.clipboardData||window.clipboardData).getData("text/plain");
+  page.addEventListener("paste",e=>{if(e.target.closest("[data-top]")){e.preventDefault();document.execCommand("insertText",false,e.clipboardData.getData("text/plain").replace(/\s+/g," "));return}const el=e.target.closest("[data-s]");if(!el)return;e.preventDefault();const raw=(e.clipboardData||window.clipboardData).getData("text/plain");
     const lines=raw.split(/\r?\n/).map(x=>x.replace(/^\s*(?:[-•*▪●]|\d+(?:\.\d+)*[.)]|\d+(?:\.\d+)+)\s+/,"").trim()).filter(Boolean);
     if(lines.length<2||el.dataset.i==null){document.execCommand("insertText",false,lines.join(" "));return}
     mark();const s=+el.dataset.s;let i=+el.dataset.i;const first=!toText(el).trim();if(first)B.secs[s].items[i].t=lines.shift();lines.forEach(t=>i=addAfter(s,i,t,B.secs[s].items[el.dataset.i].p));mark();drawPage();drawLeft();focus(s,i,1)});

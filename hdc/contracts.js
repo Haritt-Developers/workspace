@@ -331,7 +331,7 @@ function screenBuilder(tid,draft){
   function setType(ty){B.type=ty;const x=(B.secs||[]).find(y=>y.scope);if(!x)return;const keep=x.items.filter(i=>i.own||i.from);
     x.items=keep.concat((SCOPE[ty]||SCOPE.Other).map(p=>({t:p.replace(/^~/,""),on:p[0]!=="~"&&!keep.some(k=>k.from)})))}
   function sync(){if(B.custom||!B.secs)return;const no=String(B.vars.project_no||"").trim();
-    let std=false;B.md=tpl.intro.map(x=>no?x:x.replace(" ({{project_no}})","")).join("\n")+"\n"+B.secs.map(x=>{const on=x.items.filter(i=>i.on&&i.t.trim());if(!on.length)return "";const first=x.std&&!std;if(first)std=true;return(first?"## Standard terms\n":"")+"# "+x.h+"\n"+on.map(i=>i.p?i.t:"- "+i.t).join("\n")}).filter(Boolean).join("\n")+(tpl.v2?"\n"+READ_H+"\n"+READ_P:"")}
+    let std=false;B.md=tpl.intro.map(x=>no?x:x.replace(" ({{project_no}})","")).join("\n")+"\n"+B.secs.map(x=>{const on=x.items.filter(i=>i.on&&i.t.trim());if(!on.length)return "";const first=x.std&&!std;if(first)std=true;return(first?"## Standard terms\n":"")+"# "+x.h+"\n"+on.map(i=>i.p?i.t:"- "+i.t).join("\n")}).filter(Boolean).join("\n")+(tpl.v2?"\n"+READ_H+"\n"+((B.readText||"").trim()||READ_P):"")}
   /* ---------- auto fill: only into empty, default or earlier auto-filled fields ---------- */
   function put(o,k,v,tag,def){def=def||"";if(!o[k]||o[k]===def||o[k]===B.auto[tag]){o[k]=v||def;B.auto[tag]=o[k]}}
   function syncHandler(){const h=B.meta.handler,r=B.roles.find(x=>x.id==="haritt");if(!r||!h.name)return;["name","email","phone"].forEach(k=>put(r,k,h[k],"h_"+k))}
