@@ -248,7 +248,7 @@ function wireList(){
     change(id,{voided:{at:new Date().toISOString(),by:ME.email,reason}},{voided:null},{action:"void",reason},"Cancelled")})}
 /* The screen changes at once; the server works behind. If it refuses or cannot be reached, the change is taken back. */
 function redrawList(){try{localStorage.setItem("hd_adm",JSON.stringify(ADM))}catch(e){}if($("#lst"))freshList()}
-const WHY={forbidden:"You do not have rights to do this.",founder:"Only a founder can do this."};
+const WHY={forbidden:"You do not have rights to do this.",founder:"Only a founder can do this.",cancel_first:"Cancel this document first, then delete it.",signed:"Everyone has signed it. It can only be archived.",name:"The document name does not match.",reason:"Please write a short reason.",expired:"More than 30 days old, it cannot be restored.",not_signed:"Only signed documents can be archived.",not_found:"That document is no longer there. Reopen the page."};
 function send_(id,body,done,undo){redrawList();toast(done);api(Object.assign({id,sess:SESS},body)).catch(()=>({ok:false})).then(r=>{if(r.ok)return;undo();redrawList();toast(WHY[r.error]||"Could not do that. It is back as before.")})}
 function change(id,next,prev,body,done){const d=ADM.docs.find(x=>x.id===id);if(!d)return;Object.assign(d,next);send_(id,body,done,()=>{const x=ADM.docs.find(y=>y.id===id);if(x)Object.assign(x,prev)})}
 function shift(from,to,id,extra,body,done){const a=ADM[from]||[],i=a.findIndex(x=>x.id===id);if(i<0)return;const item=a[i];
