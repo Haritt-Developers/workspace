@@ -152,7 +152,8 @@ function parseMd(md){const out=[];let sec=0,idx=0,ins=false;
   return out}
 const normMd=s=>String(s||"").split("\n").map(x=>x.trim()).filter(Boolean).join("\n");
 const TOKRE=/\{\{(\w+)\}\}/g;
-let SESS="",ADM={docs:[],tpls:[],drafts:[]},ME={admin:true,email:"",perms:{view:1,create:1,send:1,delete:1}};const setAdm=l=>{ADM=l;if(l.me)ME=l.me};const can=p=>!ME||!!(ME.perms&&ME.perms[p]);
+let SESS="",ADM={docs:[],tpls:[],drafts:[]},ME={admin:true,email:"",perms:{view:1,create:1,send:1,delete:1}};const GONE=new Set();/* deleted on screen; a list asked for earlier must not bring them back */
+const setAdm=l=>{for(const k of ["docs","drafts"])if(l[k])l[k]=l[k].filter(x=>!GONE.has(x.id));ADM=l;if(l.me)ME=l.me};const can=p=>!ME||!!(ME.perms&&ME.perms[p]);
 const ago=d=>fmtDate(d);
 function gBtn(host,onCred){if(!GID||GID.indexOf("__")===0)return;
   const go=()=>{try{google.accounts.id.initialize({client_id:GID,callback:r=>onCred(r.credential),ux_mode:"popup"});google.accounts.id.renderButton(host,{theme:"outline",size:"large",shape:"pill",text:"continue_with",width:Math.min(300,host.clientWidth||300)})}catch(e){}};
@@ -227,8 +228,15 @@ function listHtml(){const q=CF.q.trim().toLowerCase(),f=CF.f;
 function wireList(){
   ROOT.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>screenAdmin(b.dataset.open));
   ROOT.querySelectorAll("[data-draft]").forEach(b=>b.onclick=()=>screenBuilder(null,(ADM.drafts||[]).find(x=>x.id===b.dataset.draft)));
-  ROOT.querySelectorAll("[data-dd]").forEach(b=>b.onclick=async()=>{if(!await ask({t:"Delete this draft?",m:"The saved draft is removed. You cannot undo this.",ok:"Delete draft",bad:1}))return;b.disabled=true;const r=await api({action:"draft_del",id:b.dataset.dd,sess:SESS});if(r.ok){await reloadAdm();screenConsole();toast("Draft deleted")}else{b.disabled=false;toast("Could not delete")}});
-  ROOT.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{const d=ADM.docs.find(x=>x.id===b.dataset.rm);if(!d||!await ask({t:'Delete "'+d.title+'"?',m:(d.complete?'This is a signed document. The signers keep their emailed copy. ':'Its signing links will stop working. ')+'It moves to the Drive bin.',ok:"Delete",bad:1}))return;b.disabled=true;const r=await api({action:"del",id:d.id,sess:SESS});if(r.ok){await reloadAdm();screenConsole();toast("Deleted")}else{b.disabled=false;toast(r.error==="forbidden"?"You do not have rights to delete.":"Could not delete. Update the script first.")}})}
+  ROOT.querySelectorAll("[data-dd]").forEach(b=>b.onclick=async()=>{if(!await ask({t:"Delete this draft?",m:"The saved draft is removed. You cannot undo this.",ok:"Delete draft",bad:1}))return;removeNow("drafts","draft_del",b.dataset.dd,"Draft deleted")});
+  ROOT.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{const d=ADM.docs.find(x=>x.id===b.dataset.rm);if(!d||!await ask({t:'Delete "'+d.title+'"?',m:(d.complete?'This is a signed document. The signers keep their emailed copy. ':'Its signing links will stop working. ')+'It moves to the Drive bin.',ok:"Delete",bad:1}))return;removeNow("docs","del",d.id,"Deleted")})}
+/* The row goes at once; the server works behind. If it refuses or cannot be reached, the row comes back. */
+function removeNow(kind,action,id,done){const i=(ADM[kind]||[]).findIndex(x=>x.id===id);if(i<0)return;const item=ADM[kind][i];
+  const draw=()=>{try{localStorage.setItem("hd_adm",JSON.stringify(ADM))}catch(e){}if($("#lst"))freshList()};
+  GONE.add(id);ADM[kind].splice(i,1);draw();toast(done);
+  api({action,id,sess:SESS}).catch(()=>({ok:false})).then(r=>{if(r.ok||r.error==="not_found")return;
+    GONE.delete(id);const l=ADM[kind]||(ADM[kind]=[]);if(!l.some(x=>x.id===id))l.splice(Math.min(i,l.length),0,item);draw();
+    toast(r.error==="forbidden"?"You do not have rights to delete.":"Could not delete. It is back in the list.")})}
 function screenConsole(){
   const was=$("#cf"),left=was?was.scrollLeft:0;
   try{localStorage.setItem("hd_adm",JSON.stringify(ADM));localStorage.setItem("hd_adm_t",String(Date.now()))}catch(e){}
